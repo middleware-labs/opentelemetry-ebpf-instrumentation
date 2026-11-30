@@ -527,6 +527,38 @@ func TestReaderUDPRoleOfTheServerSideOfADNAT(t *testing.T) {
 	assert.Equal(t, ebpf.CodeRoleClient, roleOf(&remoteTranslated), "the remote side is translated too")
 }
 
+func TestReaderServerPortOfAnUnknownUDPServer(t *testing.T) {
+	now := time.Hour
+	r, _ := testReader(t, &fakeMap{batchLen: 10}, &now)
+	r.emit.Role, r.emit.ServerPort = true, true
+	server := ebpf.StatsTcpHandshakeRoleRoleServer
+	client := ebpf.StatsTcpHandshakeRoleRoleClient
+
+	for _, tt := range []struct {
+		name string
+		k    key
+		role ebpf.StatsTcpHandshakeRole
+		want uint16
+	}{
+		{"client of a fixed port", udpConnKey("10.0.0.1", 40000, "8.8.8.8", 53), client, 53},
+		// no rule finds the server, the port of the remote client would make one series per flow
+		{"client of an ephemeral remote port", udpConnKey("10.0.0.1", 40000, "10.0.0.9", 50000), client, 0},
+		{"both ports ephemeral on this host, no DNAT", udpConnKey("127.0.0.11", 46001, "127.0.0.1", 50001), client, 0},
+		{"server of a bound ephemeral port", udpConnKey("10.0.0.1", 40000, "10.0.0.9", 8125), server, 40000},
+		{"server of a fixed port", udpConnKey("10.0.0.1", 53, "10.0.0.9", 40000), server, 53},
+		{"TCP keeps the port of its handshake", tcpConnKey("10.0.0.1", 40000, "10.0.0.9", 50000), client, 50000},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			v := row{Role: tt.role}
+			stats := r.rowStats(nil, &tt.k, &v, r.connectionRole(&tt.k, &v), totals{txBytes: 10}, false)
+			require.NotEmpty(t, stats)
+			for _, s := range stats {
+				assert.Equal(t, tt.want, s.ServerPort)
+			}
+		})
+	}
+}
+
 func TestReaderUDPRoleOfTheRemoteSocketReadLater(t *testing.T) {
 	now := time.Hour
 	m := &fakeMap{batchLen: 1}
