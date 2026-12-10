@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 
 	attr "go.opentelemetry.io/obi/pkg/export/attributes/names"
+	"go.opentelemetry.io/obi/pkg/export/imetrics"
 	"go.opentelemetry.io/obi/pkg/internal/pipe"
 	"go.opentelemetry.io/obi/pkg/internal/statsolly/ebpf"
 )
@@ -26,7 +27,9 @@ func testFlowExporter(t *testing.T) (*statFlowLogsExporter, *[]logdata.Logs) {
 	var sent []logdata.Logs
 	names := []attr.Name{attr.SrcAddress, attr.DstAddress, attr.ServerPort, attr.NetworkConnectionRole, attr.NetworkTransport}
 	return &statFlowLogsExporter{
-		log: fllog(),
+		log:        fllog(),
+		metrics:    imetrics.NoopReporter{},
+		maxRecords: 1 << 20,
 		send: func(_ context.Context, l logdata.Logs) error {
 			sent = append(sent, l)
 			return nil
@@ -141,4 +144,47 @@ func TestFlowLogsBatches(t *testing.T) {
 	require.Len(t, *sent, 2)
 	assert.Equal(t, flowRecordsPerExport, (*sent)[0].LogRecordCount())
 	assert.Equal(t, 10, (*sent)[1].LogRecordCount())
+}
+
+type droppedReporter struct {
+	imetrics.NoopReporter
+	dropped int
+}
+
+func (r *droppedReporter) StatsFlowLogsDropped(stats int) { r.dropped += stats }
+
+func TestFlowLogsCap(t *testing.T) {
+	e, sent := testFlowExporter(t)
+	reporter := &droppedReporter{}
+	e.metrics, e.maxRecords = reporter, 2
+	traffic := func(port uint16, bytes uint64) *ebpf.Stat {
+		return &ebpf.Stat{Type: ebpf.StatTypeSocketTraffic, ServerPort: port, CommonAttrs: conn(port),
+			SocketTraffic: &ebpf.SocketTraffic{Transport: syscall.IPPROTO_TCP, Bytes: bytes, Packets: 1}}
+	}
+	e.add(traffic(80, 10))
+	e.add(traffic(443, 20))
+	// a third flow is over the cap: dropped
+	e.add(traffic(8080, 30))
+	e.add(traffic(8080, 30))
+	// the flows already in the interval keep adding up
+	e.add(traffic(80, 5))
+	e.flush(t.Context())
+
+	require.Len(t, *sent, 1)
+	assert.Equal(t, 2, (*sent)[0].LogRecordCount())
+	assert.Equal(t, 2, reporter.dropped)
+	byPort := map[int64]int64{}
+	rs := (*sent)[0].ResourceLogs().At(0).ScopeLogs().At(0).LogRecords()
+	for i := 0; i < rs.Len(); i++ {
+		m := rs.At(i).Attributes().AsRaw()
+		byPort[m["server.port"].(int64)] = m["obi.flow.bytes.receive"].(int64)
+	}
+	assert.Equal(t, map[int64]int64{80: 15, 443: 20}, byPort)
+
+	// the next interval starts with room again
+	e.add(traffic(8080, 30))
+	e.flush(t.Context())
+	require.Len(t, *sent, 2)
+	assert.Equal(t, 1, (*sent)[1].LogRecordCount())
+	assert.Equal(t, 2, reporter.dropped)
 }

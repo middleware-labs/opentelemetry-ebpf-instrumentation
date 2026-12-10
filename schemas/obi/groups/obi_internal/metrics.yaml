@@ -535,6 +535,16 @@ metrics:
       Rows in the socket traffic kernel map after the last read: the open
       sockets with traffic.
 
+  - name: obi.stats.flow_logs.dropped
+    instrument: counter
+    unit: "{stat}"
+    stability: development
+    requirement_level: recommended
+    brief: >
+      Stats not exported as flow log records because the flows of their
+      interval reached `stats.flow_logs_max_records`. The flows already in the
+      interval keep adding up.
+
   # --- Kubernetes informer ------------------------------------------------
   - name: obi.kube.cache.forward.lag
     instrument: histogram

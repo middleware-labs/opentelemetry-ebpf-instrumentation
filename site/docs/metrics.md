@@ -2215,6 +2215,16 @@ DNS question copies of the stats DNS lookups matched to an earlier question only
 
 No attributes.
 
+## `obi.stats.flow_logs.dropped`
+
+Stats not exported as flow log records because the flows of their interval reached `stats.flow_logs_max_records`. The flows already in the interval keep adding up.
+
+| Instrument | Unit | Stability |
+| --- | --- | --- |
+| counter | {stat} | development |
+
+No attributes.
+
 ## `obi.stats.socket_traffic.close_drops`
 
 Socket traffic close events lost because their ring buffer was full. The row is kept and reported by a later read or the idle cleanup.

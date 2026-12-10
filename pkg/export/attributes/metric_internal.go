@@ -40,6 +40,7 @@ type InternalMetrics struct {
 	StatsSocketTrafficCloseDrops Name
 	StatsSocketTrafficUnderflows Name
 	StatsSocketTrafficRows       Name
+	StatsFlowLogsDropped         Name
 }
 
 func NewInternalMetrics(prefix string) InternalMetrics {
@@ -158,6 +159,11 @@ func NewInternalMetrics(prefix string) InternalMetrics {
 			OTEL: prefix + ".stats.socket_traffic.rows",
 			Unit: "{row}",
 			Type: InstrumentGauge,
+		}),
+		StatsFlowLogsDropped: metric(Name{
+			OTEL: prefix + ".stats.flow_logs.dropped",
+			Unit: "{stat}",
+			Type: InstrumentCounter,
 		}),
 	}
 }

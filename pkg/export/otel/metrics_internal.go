@@ -71,6 +71,7 @@ type InternalMetricsReporter struct {
 	statsSocketTrafficCloseDrops      instrument.Int64Counter
 	statsSocketTrafficUnderflows      instrument.Int64Counter
 	statsSocketTrafficRows            instrument.Int64Gauge
+	statsFlowLogsDropped              instrument.Int64Counter
 
 	internalAttrs attr.InternalAttributes
 }
@@ -313,6 +314,15 @@ func NewInternalMetricsReporter(ctx context.Context, ctxInfo *global.ContextInfo
 		return nil, err
 	}
 
+	statsFlowLogsDropped, err := meter.Int64Counter(
+		internalNames.StatsFlowLogsDropped.OTEL,
+		instrument.WithDescription("Stats not exported as flow log records because the flows of their interval reached stats.flow_logs_max_records"),
+		instrument.WithUnit(internalNames.StatsFlowLogsDropped.Unit),
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	return &InternalMetricsReporter{
 		ctx:                              ctx,
 		provider:                         provider,
@@ -343,6 +353,7 @@ func NewInternalMetricsReporter(ctx context.Context, ctxInfo *global.ContextInfo
 		statsSocketTrafficCloseDrops:     statsSocketTrafficCloseDrops,
 		statsSocketTrafficUnderflows:     statsSocketTrafficUnderflows,
 		statsSocketTrafficRows:           statsSocketTrafficRows,
+		statsFlowLogsDropped:             statsFlowLogsDropped,
 		internalAttrs:                    internalAttrs,
 	}, nil
 }
@@ -539,6 +550,10 @@ func (p *InternalMetricsReporter) StatsSocketTrafficCounters(insertDrops, closeD
 
 func (p *InternalMetricsReporter) StatsSocketTrafficRows(rows int) {
 	p.statsSocketTrafficRows.Record(p.ctx, int64(rows))
+}
+
+func (p *InternalMetricsReporter) StatsFlowLogsDropped(stats int) {
+	p.statsFlowLogsDropped.Add(p.ctx, int64(stats))
 }
 
 func (p *InternalMetricsReporter) QueueBufferUtilization(subscriber string, ratio float64) {

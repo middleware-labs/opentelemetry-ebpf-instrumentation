@@ -3133,6 +3133,12 @@
           "description": "Selects how the stats leave OBI: as the obi.stat.* metrics (metrics, the default), as flow log records (flow_logs), or both",
           "x-env-var": "OTEL_EBPF_STATS_EXPORT"
         },
+        "flow_logs_max_records": {
+          "type": "integer",
+          "description": "Caps the flow log records of an interval: once it is reached, the stats of new flows are dropped and counted in obi.stats.flow_logs.dropped, while the existing flows keep adding up",
+          "default": 100000,
+          "x-env-var": "OTEL_EBPF_STATS_FLOW_LOGS_MAX_RECORDS"
+        },
         "geo_ip": {
           "$ref": "#/$defs/GeoIP"
         },

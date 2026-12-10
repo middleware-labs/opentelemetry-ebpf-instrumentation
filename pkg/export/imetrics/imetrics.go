@@ -120,6 +120,9 @@ type Reporter interface {
 	StatsSocketTrafficCounters(insertDrops, closeDrops, underflows uint64)
 	// StatsSocketTrafficRows shows the number of rows in the socket traffic kernel map
 	StatsSocketTrafficRows(rows int)
+	// StatsFlowLogsDropped counts the stats not exported as flow log records because the flows
+	// of their interval reached stats.flow_logs_max_records
+	StatsFlowLogsDropped(stats int)
 }
 
 func IsBuiltinNoopReporter(reporter Reporter) bool {
@@ -162,3 +165,4 @@ func (n NoopReporter) StatsDNSCounters(_, _ uint64)                             
 func (n NoopReporter) StatsDNSReaderLag(_ float64)                                             {}
 func (n NoopReporter) StatsSocketTrafficCounters(_, _, _ uint64)                               {}
 func (n NoopReporter) StatsSocketTrafficRows(_ int)                                            {}
+func (n NoopReporter) StatsFlowLogsDropped(_ int)                                              {}

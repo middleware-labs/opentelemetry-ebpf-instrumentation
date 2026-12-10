@@ -72,6 +72,7 @@ type PrometheusReporter struct {
 	statsSocketTrafficCloseDrops      prometheus.Counter
 	statsSocketTrafficUnderflows      prometheus.Counter
 	statsSocketTrafficRows            prometheus.Gauge
+	statsFlowLogsDropped              prometheus.Counter
 }
 
 func NewPrometheusReporter(cfg *InternalMetricsConfig, manager *connector.PrometheusManager, registry *prometheus.Registry) *PrometheusReporter {
@@ -206,6 +207,10 @@ func NewPrometheusReporter(cfg *InternalMetricsConfig, manager *connector.Promet
 			Name: internalNames.StatsSocketTrafficRows.Prom,
 			Help: "Rows in the socket traffic kernel map",
 		}),
+		statsFlowLogsDropped: prometheus.NewCounter(prometheus.CounterOpts{
+			Name: internalNames.StatsFlowLogsDropped.Prom,
+			Help: "Stats not exported as flow log records because the flows of their interval reached stats.flow_logs_max_records",
+		}),
 	}
 	if !cfg.AvoidedServices.Disabled {
 		pr.avoidedServicesLimiter = avoidedsvc.NewLimiter(cfg.AvoidedServices.Limit)
@@ -246,6 +251,7 @@ func NewPrometheusReporter(cfg *InternalMetricsConfig, manager *connector.Promet
 		pr.statsSocketTrafficCloseDrops,
 		pr.statsSocketTrafficUnderflows,
 		pr.statsSocketTrafficRows,
+		pr.statsFlowLogsDropped,
 	}
 	if pr.avoidedServices != nil {
 		metrics = append(metrics, pr.avoidedServices)
@@ -373,6 +379,10 @@ func (p *PrometheusReporter) StatsSocketTrafficCounters(insertDrops, closeDrops,
 
 func (p *PrometheusReporter) StatsSocketTrafficRows(rows int) {
 	p.statsSocketTrafficRows.Set(float64(rows))
+}
+
+func (p *PrometheusReporter) StatsFlowLogsDropped(stats int) {
+	p.statsFlowLogsDropped.Add(float64(stats))
 }
 
 func (p *PrometheusReporter) QueueBufferUtilization(subscriber string, ratio float64) {

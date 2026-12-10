@@ -183,6 +183,7 @@ func (s *Stats) buildPipeline(ctx, readerCtx context.Context) (*swarm.Runner, er
 		swi.Add(otel.StatFlowLogsExporterProvider(s.ctxInfo, &otel.StatFlowLogsConfig{
 			Logs:        &s.cfg.Logs,
 			Interval:    s.cfg.OTELMetrics.GetInterval(),
+			MaxRecords:  s.cfg.Stats.FlowLogsMaxRecords,
 			SelectorCfg: selectorCfg,
 			CommonCfg:   &s.cfg.Metrics,
 		}, filteredStats), swarm.WithID("OTelFlowLogsExporter"))

@@ -58,6 +58,11 @@ type StatsConfig struct {
 	// as flow log records (flow_logs), or both
 	Export StatsExport `yaml:"export" env:"OTEL_EBPF_STATS_EXPORT" validate:"omitempty,oneof=metrics flow_logs both" jsonschema:"type=string,enum=metrics,enum=flow_logs,enum=both"`
 
+	// FlowLogsMaxRecords caps the flow log records of an interval: once it is reached, the stats
+	// of new flows are dropped and counted in obi.stats.flow_logs.dropped, while the existing
+	// flows keep adding up
+	FlowLogsMaxRecords int `yaml:"flow_logs_max_records" env:"OTEL_EBPF_STATS_FLOW_LOGS_MAX_RECORDS" validate:"gt=0"`
+
 	// SocketTraffic configures the obi.stat.bytes and obi.stat.packets metrics
 	// (stats_socket_bytes and stats_socket_packets features)
 	SocketTraffic config.SocketTrafficConfig `yaml:"socket_traffic"`
@@ -75,6 +80,7 @@ var DefaultStatsConfig = StatsConfig{
 		CacheLen: 512,
 		CacheTTL: time.Hour,
 	},
+	FlowLogsMaxRecords: 100_000,
 	SocketTraffic: config.SocketTrafficConfig{
 		Protocols:    []string{config.SocketTrafficTCP, config.SocketTrafficUDP},
 		ReadInterval: 10 * time.Second,

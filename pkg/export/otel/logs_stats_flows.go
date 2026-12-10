@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/obi/pkg/buildinfo"
 	"go.opentelemetry.io/obi/pkg/export/attributes"
 	attr "go.opentelemetry.io/obi/pkg/export/attributes/names"
+	"go.opentelemetry.io/obi/pkg/export/imetrics"
 	"go.opentelemetry.io/obi/pkg/export/otel/otelcfg"
 	"go.opentelemetry.io/obi/pkg/export/otel/perapp"
 	"go.opentelemetry.io/obi/pkg/internal/statsolly/ebpf"
@@ -40,6 +41,7 @@ const (
 type StatFlowLogsConfig struct {
 	Logs        *otelcfg.LogsConfig
 	Interval    time.Duration
+	MaxRecords  int
 	CommonCfg   *perapp.GlobalMetricsConfig
 	SelectorCfg *attributes.SelectorConfig
 }
@@ -158,19 +160,23 @@ type flowRecord struct {
 }
 
 type statFlowLogsExporter struct {
-	log       *slog.Logger
-	send      otelcfg.LogsExportFunc
-	interval  time.Duration
-	resource  []attribute.KeyValue
-	connAttrs []attributes.Field[*ebpf.Stat, attribute.KeyValue]
-	dnsAttrs  []attributes.Field[*ebpf.Stat, attribute.KeyValue]
-	in        <-chan []*ebpf.Stat
+	log        *slog.Logger
+	metrics    imetrics.Reporter
+	send       otelcfg.LogsExportFunc
+	interval   time.Duration
+	maxRecords int
+	resource   []attribute.KeyValue
+	connAttrs  []attributes.Field[*ebpf.Stat, attribute.KeyValue]
+	dnsAttrs   []attributes.Field[*ebpf.Stat, attribute.KeyValue]
+	in         <-chan []*ebpf.Stat
 
 	// flows of the current interval: a new map for each interval, so the memory of a busy one
 	// is released
 	flows     map[flowKey]*flowRecord
 	lastFlush time.Time
 	kvs       []attribute.KeyValue
+	// dropped are the records of the current interval not added because it had maxRecords
+	dropped int
 }
 
 func StatFlowLogsExporterProvider(
@@ -211,15 +217,17 @@ func newStatFlowLogsExporter(
 	connNames := slices.DeleteFunc(slices.Clone(attrProv.For(attributes.StatSocketBytes)),
 		func(n attr.Name) bool { return n == attr.NetworkIoDirection })
 	return &statFlowLogsExporter{
-		log:       fllog(),
-		send:      send,
-		interval:  cfg.Interval,
-		resource:  getFilteredStatsResourceAttrs(ctxInfo.NodeMeta.HostID, cfg.SelectorCfg.SelectionCfg),
-		connAttrs: flowGetters(ebpf.FlowGetters, connNames),
-		dnsAttrs:  flowGetters(ebpf.StatGetters, attrProv.For(attributes.StatDNSLookupDuration)),
-		in:        input.Subscribe(msg.SubscriberName("otel.StatFlowLogsExporter")),
-		flows:     map[flowKey]*flowRecord{},
-		lastFlush: time.Now(),
+		log:        fllog(),
+		metrics:    ctxInfo.Metrics,
+		send:       send,
+		interval:   cfg.Interval,
+		maxRecords: cfg.MaxRecords,
+		resource:   getFilteredStatsResourceAttrs(ctxInfo.NodeMeta.HostID, cfg.SelectorCfg.SelectionCfg),
+		connAttrs:  flowGetters(ebpf.FlowGetters, connNames),
+		dnsAttrs:   flowGetters(ebpf.StatGetters, attrProv.For(attributes.StatDNSLookupDuration)),
+		in:         input.Subscribe(msg.SubscriberName("otel.StatFlowLogsExporter")),
+		flows:      map[flowKey]*flowRecord{},
+		lastFlush:  time.Now(),
 	}, nil
 }
 
@@ -279,6 +287,10 @@ func (e *statFlowLogsExporter) add(s *ebpf.Stat) {
 	key := flowKey{dns: dns, attrs: set.Equivalent()}
 	f, ok := e.flows[key]
 	if !ok {
+		if len(e.flows) >= e.maxRecords {
+			e.dropped++
+			return
+		}
 		f = &flowRecord{attrs: set}
 		e.flows[key] = f
 	}
@@ -399,6 +411,13 @@ func (e *statFlowLogsExporter) flush(ctx context.Context) {
 	now := time.Now()
 	interval := now.Sub(e.lastFlush)
 	e.lastFlush = now
+	if e.dropped > 0 {
+		e.log.Warn("too many flows in the interval: the stats of the new ones are dropped."+
+			" Increase stats.flow_logs_max_records, or check that the attribute selection excludes the client ports",
+			"maxRecords", e.maxRecords, "droppedStats", e.dropped)
+		e.metrics.StatsFlowLogsDropped(e.dropped)
+		e.dropped = 0
+	}
 	if len(e.flows) == 0 {
 		return
 	}
