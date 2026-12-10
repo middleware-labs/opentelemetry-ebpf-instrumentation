@@ -154,7 +154,7 @@ type flowRecord struct {
 	attrs    attribute.Set
 	counters [flowCounters]uint64
 	rttUs    flowSample
-	dnsUs    flowSample
+	dnsNs    flowSample
 }
 
 type statFlowLogsExporter struct {
@@ -345,9 +345,9 @@ func (f *flowRecord) addStat(s *ebpf.Stat) {
 		}
 	}
 	if dns := s.DNSLookup; dns != nil {
-		f.dnsUs.add(uint64(dns.Duration.Microseconds()))
+		f.dnsNs.add(uint64(dns.Duration.Nanoseconds()))
 		for _, d := range dns.Merged {
-			f.dnsUs.add(uint64(d.Microseconds()))
+			f.dnsNs.add(uint64(d.Nanoseconds()))
 		}
 	}
 }
@@ -464,7 +464,7 @@ func (f *flowRecord) appendTo(lr logdata.LogRecord, dns bool, now time.Time, int
 		}
 	}
 	f.rttUs.put(m, "obi.flow.tcp.rtt_us")
-	f.dnsUs.put(m, "obi.flow.dns.duration_us")
+	f.dnsNs.put(m, "obi.flow.dns.duration_ns")
 }
 
 func addKeyValues(m pcommon.Map, kvs []attribute.KeyValue) {

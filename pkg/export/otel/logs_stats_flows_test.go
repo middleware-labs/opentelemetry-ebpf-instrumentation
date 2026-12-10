@@ -123,8 +123,8 @@ func TestFlowLogsMergeTheStatsOfAConnection(t *testing.T) {
 	dns := records["obi.flow.dns"]
 	require.NotNil(t, dns)
 	assert.Equal(t, "example.com", dns["dns.question.name"])
-	assert.EqualValues(t, 2, dns["obi.flow.dns.duration_us.count"])
-	assert.EqualValues(t, 6000, dns["obi.flow.dns.duration_us.sum"])
+	assert.EqualValues(t, 2, dns["obi.flow.dns.duration_ns.count"])
+	assert.EqualValues(t, 6_000_000, dns["obi.flow.dns.duration_ns.sum"])
 
 	// the next interval starts empty
 	e.flush(t.Context())
