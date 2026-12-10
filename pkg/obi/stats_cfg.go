@@ -54,6 +54,10 @@ type StatsConfig struct {
 	// clients on the internet of a server are then one series instead of one per client
 	CollapseInboundPublic bool `yaml:"collapse_inbound_public" env:"OTEL_EBPF_STATS_COLLAPSE_INBOUND_PUBLIC" validate:"boolean"`
 
+	// Export selects how the stats leave OBI: as the obi.stat.* metrics (metrics, the default),
+	// as flow log records (flow_logs), or both
+	Export StatsExport `yaml:"export" env:"OTEL_EBPF_STATS_EXPORT" validate:"omitempty,oneof=metrics flow_logs both" jsonschema:"type=string,enum=metrics,enum=flow_logs,enum=both"`
+
 	// SocketTraffic configures the obi.stat.bytes and obi.stat.packets metrics
 	// (stats_socket_bytes and stats_socket_packets features)
 	SocketTraffic config.SocketTrafficConfig `yaml:"socket_traffic"`
@@ -76,4 +80,23 @@ var DefaultStatsConfig = StatsConfig{
 		ReadInterval: 10 * time.Second,
 		MaxEntries:   1 << 16,
 	},
+}
+
+// StatsExport selects the signals of the stats: metrics, flow log records, or both
+type StatsExport string
+
+const (
+	StatsExportMetrics  StatsExport = "metrics"
+	StatsExportFlowLogs StatsExport = "flow_logs"
+	StatsExportBoth     StatsExport = "both"
+)
+
+// Metrics tells whether the stats are exported as metrics: the default
+func (e StatsExport) Metrics() bool {
+	return e == "" || e == StatsExportMetrics || e == StatsExportBoth
+}
+
+// FlowLogs tells whether the stats are exported as flow log records
+func (e StatsExport) FlowLogs() bool {
+	return e == StatsExportFlowLogs || e == StatsExportBoth
 }

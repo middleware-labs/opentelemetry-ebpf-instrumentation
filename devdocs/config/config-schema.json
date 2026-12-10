@@ -3120,6 +3120,19 @@
           "default": false,
           "x-env-var": "OTEL_EBPF_STATS_COLLAPSE_INBOUND_PUBLIC"
         },
+        "export": {
+          "type": "string",
+          "enum": [
+            "both",
+            "both",
+            "flow_logs",
+            "flow_logs",
+            "metrics",
+            "metrics"
+          ],
+          "description": "Selects how the stats leave OBI: as the obi.stat.* metrics (metrics, the default), as flow log records (flow_logs), or both",
+          "x-env-var": "OTEL_EBPF_STATS_EXPORT"
+        },
         "geo_ip": {
           "$ref": "#/$defs/GeoIP"
         },

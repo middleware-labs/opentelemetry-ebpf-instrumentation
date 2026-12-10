@@ -171,11 +171,22 @@ func (s *Stats) buildPipeline(ctx, readerCtx context.Context) (*swarm.Runner, er
 	// Terminal nodes export the stats record information out of the pipeline: OTEL, Prom and printer.
 	// Not all the nodes are mandatory here. Is the responsibility of each Provider function to decide
 	// whether each node is going to be instantiated or just ignored.
-	swi.Add(otel.StatMetricsExporterProvider(s.ctxInfo, &otel.StatMetricsConfig{
-		Metrics:     &s.cfg.OTELMetrics,
-		SelectorCfg: selectorCfg,
-		CommonCfg:   &s.cfg.Metrics,
-	}, filteredStats), swarm.WithID("OTelExporter"))
+	if s.cfg.Stats.Export.Metrics() {
+		swi.Add(otel.StatMetricsExporterProvider(s.ctxInfo, &otel.StatMetricsConfig{
+			Metrics:     &s.cfg.OTELMetrics,
+			SelectorCfg: selectorCfg,
+			CommonCfg:   &s.cfg.Metrics,
+		}, filteredStats), swarm.WithID("OTelExporter"))
+	}
+
+	if s.cfg.Stats.Export.FlowLogs() {
+		swi.Add(otel.StatFlowLogsExporterProvider(s.ctxInfo, &otel.StatFlowLogsConfig{
+			Logs:        &s.cfg.Logs,
+			Interval:    s.cfg.OTELMetrics.GetInterval(),
+			SelectorCfg: selectorCfg,
+			CommonCfg:   &s.cfg.Metrics,
+		}, filteredStats), swarm.WithID("OTelFlowLogsExporter"))
+	}
 
 	swi.Add(prom.StatsPrometheusEndpoint(s.ctxInfo, &prom.StatsPrometheusConfig{
 		Config:      &s.cfg.Prometheus,
